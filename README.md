@@ -6,6 +6,8 @@
 
 A forecaster for make.fun's "Undervisited Radar: Rank the Next Roblox Breakout" bounty ($500 in USDC). `main.py` (Python 3.13, standard library only, deterministic, ~0.06 s per snapshot) reads a snapshot of Roblox game records from the input directory and writes a ranked shortlist of at most 10 games with under 25,000 total visits that it expects to pass 100,000 visits within the next 30 days.
 
+**v2 (this version)** is a re-authored build of the v1 model with a measured quiet-week improvement study on top: every candidate change was tested under one unified leave-one-snapshot-out protocol and rejected because it generalised worse (details below), so the shipped model is the v1 logic, re-validated end to end.
+
 ## Method
 
 **Week classification first.** A snapshot-level platform drift — the median second-half / first-half daily-visits ratio of established games (≥25,000 visits) — separates the simulated week kinds cleanly in the practice data (no-breakout ≈ 0.84–0.87, quiet ≈ 0.92–0.97, normal ≈ 1.00, viral ≈ 1.20–1.25). Below 0.89 the program answers an empty list (a no-breakout week scores 1 only for an empty answer); the list length adapts to the band: 3 picks on quiet weeks, 6 on normal weeks, 10 on viral weeks.
@@ -21,6 +23,19 @@ A forecaster for make.fun's "Undervisited Radar: Rank the Next Roblox Breakout" 
 Names, creators, ids and dates are ignored: the rules state they carry no signal.
 
 **Validation discipline.** All weights and the list-length policy were tuned only with leave-one-snapshot-out cross-validation over the 12 labelled practice snapshots (each fold re-searched weights on the other 11). Analysis and tuning scripts live in `tools/`.
+
+**The v2 quiet-week study.** v1 failed the bar on the two quiet weeks p01/p02. Profiling their true breakouts (`tools/analyze_quiet.py`) showed they are separated from the field less by window slope than by *when* their visits fall: the share of the window's visits in the last 3 days (breakout median ≈ 0.62 vs ≈ 0.21 for the rest; e.g. a 3-day-old launch in p01 whose few recorded days decline from its launch spike, so slope and up-day features rank it near the bottom while its recent level and late share rank it near the top), the peak day's position, the last-7-day level and the late-window slope. Each was added to the model and re-tuned under a single LOSO protocol (`tools/tune_v2.py`, per-fold random search with local refinement, 1,200 iterations/fold):
+
+| Feature set (same LOSO protocol) | LOSO mean |
+|---|---|
+| v1 feature set (baseline) | **0.645** |
+| + all four new features | 0.638 |
+| + late share only | 0.598 |
+| + late share + last-7 level | 0.594 |
+| + peak position only | 0.569 |
+| v1 set, quiet list length allowed 2 | 0.592 |
+
+The new features lift individual quiet folds sporadically (p01 0.000 → 0.235 with all four) but cost more on the normal/viral folds than they gain, so none of them ship. The conclusion is that the p01/p02 breakouts are largely the simulation's late risers whose snapshots carry no stable identifying signal — chasing them trades away measurable score elsewhere.
 
 ## Results on the practice snapshots
 
@@ -40,9 +55,9 @@ Official score formula (DCG-style, as in the kit checker; checker spot-verified 
 | p09 | viral | 0.726 | yes |
 | p10–p12 | none | 1.000 each | yes |
 
-- Practice passes: **11 / 13**; mean over p01–p12 (in-sample): **0.678**
-- Leave-one-snapshot-out mean over p01–p12: **0.592** (per-fold: 0.235, 0.000, 0.765, 0.412, 0.420, 0.546, 0.557, 0.794, 0.378, 1.000, 1.000, 1.000) — the honest generalisation estimate; some breakouts are flat-at-snapshot late risers that no snapshot feature can identify.
-- Runtime: 0.045–0.068 s per practice case (cap 2 s), 0.061 s on a synthetic 340-game snapshot.
+- Practice passes: **11 / 13**; mean over p01–p12 (in-sample): **0.678** (v2 re-validated: identical per-case scores to v1, as shipped)
+- Leave-one-snapshot-out mean over p01–p12: **0.592** under the original v1 protocol (per-fold: 0.235, 0.000, 0.765, 0.412, 0.420, 0.546, 0.557, 0.794, 0.378, 1.000, 1.000, 1.000); **0.645** for the same feature set under the unified v2 protocol above — the honest generalisation estimate either way; some breakouts are flat-at-snapshot late risers that no snapshot feature can identify.
+- Runtime: 0.047–0.064 s per practice case (cap 2 s), 0.055 s on a synthetic 340-game snapshot; all-ineligible and single-game edge cases return an empty list.
 
 ## Run it
 
