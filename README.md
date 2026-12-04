@@ -8,6 +8,8 @@ A forecaster for make.fun's "Undervisited Radar: Rank the Next Roblox Breakout" 
 
 **v2 (this version)** is a re-authored build of the v1 model with a measured quiet-week improvement study on top: every candidate change was tested under one unified leave-one-snapshot-out protocol and rejected because it generalised worse (details below), so the shipped model is the v1 logic, re-validated end to end.
 
+**Final build:** `main.py` was re-authored once more in its shipped structure (drift banding factored into an explicit pick-count step, the 30-day projection isolated as its own function) and re-validated on all 13 practice snapshots with per-case scores identical to the table below — this is the final entry build.
+
 ## Method
 
 **Week classification first.** A snapshot-level platform drift — the median second-half / first-half daily-visits ratio of established games (≥25,000 visits) — separates the simulated week kinds cleanly in the practice data (no-breakout ≈ 0.84–0.87, quiet ≈ 0.92–0.97, normal ≈ 1.00, viral ≈ 1.20–1.25). Below 0.89 the program answers an empty list (a no-breakout week scores 1 only for an empty answer); the list length adapts to the band: 3 picks on quiet weeks, 6 on normal weeks, 10 on viral weeks.
